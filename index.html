@@ -1,0 +1,454 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>音浪小球</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            background-color: black;
+            background-size: cover;
+            background-position: center;
+            background-repeat: no-repeat;
+            color: white;
+            font-family: Arial, sans-serif;
+            overflow: hidden;
+            height: 100vh;
+            width: 100vw;
+            margin: 0;
+            padding: 0;
+        }
+
+        #title {
+            position: absolute;
+            top: 7%;
+            left: 50%;
+            transform: translateX(-50%);
+            font-size: 4.5em;
+            font-weight: bold;
+            text-align: center;
+            color: white;
+            z-index: 1000;
+            font-family: "楷体";
+        }
+
+        #control-panel {
+            position: absolute;
+            top: 25%;
+            left: 2%;
+            width: 20%;
+            padding: 20px;
+            background-color: rgba(0, 0, 0, 0.212);
+            border-top-right-radius: 10px;
+        }
+
+        .control-item {
+            margin-bottom: 15px;
+        }
+
+        .control-item label {
+            display: block;
+            margin-bottom: 5px;
+            font-size: 14px;
+        }
+
+        .control-item input[type="range"] {
+            width: 100%;
+        }
+
+        .control-item select {
+            width: 100%;
+            padding: 5px;
+            background-color: rgba(51, 51, 51, 0.548);
+            color: white;
+            border: 1px solid rgba(85, 85, 85, 0.637);
+            border-radius: 4px;
+        }
+
+        .control-item button {
+            width: 100%;
+            padding: 10px;
+            background-color: rgba(68, 68, 68, 0.726);
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 14px;
+        }
+
+        .control-item button:hover {
+            background-color: rgb(85, 85, 85);
+        }
+
+        #content-area {
+            position: absolute;
+            bottom: 0;
+            right: 0;
+            width: 80%;
+            height: 100%;
+            overflow: hidden;
+            z-index: 20;
+            background-color:rgba(0, 0, 0, 0);
+        }
+
+        .ball {
+            position: absolute;
+            border-radius: 50%;
+            transition: all 0.1s ease;
+            z-index: 10;
+        }
+    </style>
+</head>
+<body>
+    <div id="title">音浪小球</div>
+    <div id="control-panel">
+        <div class="control-item">
+            <label for="decibel">当前分贝: <span id="decibel-value">0</span> dB</label>
+        </div>
+        <div class="control-item">
+            <label for="sensitivity">灵敏度: <span id="sensitivity-value">30</span></label>
+            <input type="range" id="sensitivity" min="1" max="100" value="30">
+        </div>
+        <div class="control-item">
+            <label for="ball-count">球的总数: <span id="ball-count-value">50</span></label>
+            <input type="range" id="ball-count" min="10" max="200" value="50">
+        </div>
+        <div class="control-item">
+            <label for="ball-theme">小球主题:</label>
+            <select id="ball-theme">
+                <option value="plastic">塑料</option>
+                <option value="emoji">表情</option>
+                <option value="number">数字</option>
+                <option value="bubble">气泡</option>
+                <option value="eye">眼球</option>
+            </select>
+        </div>
+        <div class="control-item">
+            <button id="mic-setting">麦克风设置</button>
+        </div>
+        <div class="control-item">
+            <button id="start-btn">开始</button>
+        </div>
+        <div class="control-item">
+            <button id="fullscreen-btn">全屏</button>
+        </div>
+    </div>
+    <div id="content-area"></div>
+
+    <script>
+        let audioContext;
+        let analyser;
+        let dataArray;
+        let balls = [];
+        let isRunning = false;
+        let animationId;
+
+        // 主题配置
+        const themes = {
+            plastic: {
+                images: ['images/小球1.png', 'images/小球2.png', 'images/小球3.png', 'images/小球4.png', 'images/小球5.png', 'images/小球6.png', 'images/小球7.png', 'images/小球8.png', 'images/小球9.png'],
+                sizeRange: [20, 40]
+            },
+            emoji: {
+                images: ['images/表情1.png', 'images/表情2.png', 'images/表情3.png', 'images/表情4.png', 'images/表情5.png', 'images/表情6.png', 'images/表情7.png', 'images/表情8.png', 'images/表情9.png'],
+                sizeRange: [30, 50]
+            },
+            number: {
+                images: ['images/数字1.png', 'images/数字2.png', 'images/数字3.png', 'images/数字4.png', 'images/数字5.png', 'images/数字6.png', 'images/数字7.png', 'images/数字8.png', 'images/数字9.png'],
+                sizeRange: [30, 50]
+            },
+            bubble: {
+                images: ['images/气泡1.png', 'images/气泡2.png', 'images/气泡3.png', 'images/气泡4.png', 'images/气泡5.png', 'images/气泡6.png', 'images/气泡7.png', 'images/气泡8.png', 'images/气泡9.png'],
+                sizeRange: [25, 45]
+            },
+            eye: {
+                images: ['images/眼睛1.png', 'images/眼睛2.png', 'images/眼睛3.png', 'images/眼睛4.png', 'images/眼睛5.png', 'images/眼睛6.png', 'images/眼睛7.png', 'images/眼睛8.png', 'images/眼睛9.png'],
+                sizeRange: [35, 55]
+            }
+        };
+
+        // DOM元素
+        const decibelValue = document.getElementById('decibel-value');
+        const sensitivityValue = document.getElementById('sensitivity-value');
+        const sensitivitySlider = document.getElementById('sensitivity');
+        const ballCountValue = document.getElementById('ball-count-value');
+        const ballCountSlider = document.getElementById('ball-count');
+        const ballThemeSelect = document.getElementById('ball-theme');
+        const micSettingBtn = document.getElementById('mic-setting');
+        const startBtn = document.getElementById('start-btn');
+        const fullscreenBtn = document.getElementById('fullscreen-btn');
+        const contentArea = document.getElementById('content-area');
+
+        // 设置背景图片
+        function setBackground(theme) {
+            const backgroundMap = {
+                plastic: 'images/背景1.png',
+                emoji: 'images/背景2.png',
+                number: 'images/背景3.png',
+                bubble: 'images/背景4.png',
+                eye: 'images/背景5.png'
+            };
+            document.body.style.backgroundImage = `url(${backgroundMap[theme]})`;
+        }
+
+        // 初始化
+        function init() {
+            // 设置默认背景
+            setBackground(ballThemeSelect.value);
+            
+            // 事件监听
+            sensitivitySlider.addEventListener('input', function() {
+                sensitivityValue.textContent = this.value;
+            });
+
+            ballCountSlider.addEventListener('input', function() {
+                ballCountValue.textContent = this.value;
+                // 如果正在运行，重新生成小球
+                if (isRunning) {
+                    generateBalls();
+                }
+            });
+
+            ballThemeSelect.addEventListener('change', function() {
+                // 切换背景
+                setBackground(this.value);
+                // 如果正在运行，重新生成小球
+                if (isRunning) {
+                    generateBalls();
+                }
+            });
+
+            micSettingBtn.addEventListener('click', setupMicrophone);
+            startBtn.addEventListener('click', toggleStart);
+            fullscreenBtn.addEventListener('click', toggleFullscreen);
+        }
+
+        // 设置麦克风
+        async function setupMicrophone() {
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                audioContext = new (window.AudioContext || window.webkitAudioContext)();
+                const source = audioContext.createMediaStreamSource(stream);
+                analyser = audioContext.createAnalyser();
+                source.connect(analyser);
+                analyser.fftSize = 256;
+                const bufferLength = analyser.frequencyBinCount;
+                dataArray = new Uint8Array(bufferLength);
+                alert('麦克风设置成功！');
+            } catch (err) {
+                console.error('无法访问麦克风:', err);
+                alert('无法访问麦克风，请检查权限设置。');
+            }
+        }
+
+        // 生成小球
+        function generateBalls() {
+            // 清空现有小球
+            balls.forEach(ball => {
+                if (ball.element && ball.element.parentNode) {
+                    ball.element.parentNode.removeChild(ball.element);
+                }
+            });
+            balls = [];
+
+            const ballCount = parseInt(ballCountSlider.value);
+            const theme = ballThemeSelect.value;
+            const themeConfig = themes[theme];
+
+            // 创建文档片段，减少DOM操作次数
+            const fragment = document.createDocumentFragment();
+
+            // 限制最大小球数量，避免性能问题
+            const maxBalls = 150;
+            const actualBallCount = Math.min(ballCount, maxBalls);
+
+            for (let i = 0; i < actualBallCount; i++) {
+                const ball = document.createElement('div');
+                ball.className = 'ball';
+
+                // 随机大小
+                const size = Math.random() * (themeConfig.sizeRange[1] - themeConfig.sizeRange[0]) + themeConfig.sizeRange[0];
+                ball.style.width = `${size}px`;
+                ball.style.height = `${size}px`;
+
+                // 随机位置（简化重叠检测，提高性能）
+                let x, y;
+                let attempts = 0;
+                let isOverlapping;
+                do {
+                    isOverlapping = false;
+                    x = Math.random() * (contentArea.offsetWidth - size);
+                    y = Math.random() * (contentArea.offsetHeight - size);
+
+                    // 检查是否与现有小球重叠（限制检查次数）
+                    for (const existingBall of balls) {
+                        const existingX = existingBall.x;
+                        const existingY = existingBall.y;
+                        const existingSize = existingBall.size;
+                        const distance = Math.sqrt(Math.pow(x - existingX, 2) + Math.pow(y - existingY, 2));
+                        if (distance < (size + existingSize) / 2) {
+                            isOverlapping = true;
+                            break;
+                        }
+                    }
+                    attempts++;
+                } while (isOverlapping && attempts < 10); // 最多尝试10次，避免无限循环
+
+                ball.style.left = `${x}px`;
+                ball.style.top = `${y}px`;
+
+                // 根据主题设置样式
+                const image = themeConfig.images[Math.floor(Math.random() * themeConfig.images.length)];
+                ball.style.backgroundImage = `url(${image})`;
+                ball.style.backgroundSize = 'cover';
+
+                fragment.appendChild(ball);
+
+                // 存储小球信息
+                balls.push({
+                    element: ball,
+                    x: x,
+                    y: y,
+                    size: size,
+                    velocity: 0,
+                    gravity: 0.5
+                });
+            }
+
+            // 一次性添加所有小球
+            contentArea.appendChild(fragment);
+        }
+
+        // 开始/停止
+        function toggleStart() {
+            if (!audioContext) {
+                alert('请先设置麦克风！');
+                return;
+            }
+
+            if (isRunning) {
+                // 停止
+                cancelAnimationFrame(animationId);
+                isRunning = false;
+                startBtn.textContent = '开始';
+            } else {
+                // 开始
+                generateBalls();
+                isRunning = true;
+                startBtn.textContent = '停止';
+                animate();
+            }
+        }
+
+        // 动画循环
+        function animate() {
+            if (!isRunning) return;
+
+            // 获取音频数据
+            analyser.getByteFrequencyData(dataArray);
+            
+            // 计算分贝
+            const average = dataArray.reduce((sum, value) => sum + value, 0) / dataArray.length;
+            const decibel = Math.round(average * 0.5);
+            decibelValue.textContent = decibel;
+
+            // 计算基础跳跃高度
+            const sensitivity = parseInt(sensitivitySlider.value) / 100;
+            const baseJumpHeight = decibel * sensitivity * 2; // 进一步降低跳跃高度系数
+
+            // 更新小球位置
+            balls.forEach((ball, index) => {
+                // 应用重力
+                ball.velocity += ball.gravity;
+                ball.y += ball.velocity;
+
+                // 小球之间的排斥力（优化性能）
+                for (let i = index + 1; i < balls.length; i++) {
+                    const otherBall = balls[i];
+                    const dx = ball.x - otherBall.x;
+                    const dy = ball.y - otherBall.y;
+                    const distanceSquared = dx * dx + dy * dy;
+                    const minDistance = (ball.size + otherBall.size) / 2;
+                    const minDistanceSquared = minDistance * minDistance;
+
+                    if (distanceSquared < minDistanceSquared && distanceSquared > 0) {
+                        // 计算距离（避免开方运算）
+                        const distance = Math.sqrt(distanceSquared);
+                        // 计算排斥力
+                        const force = (minDistance - distance) * 0.05; // 减小排斥力系数，提高性能
+                        const angle = Math.atan2(dy, dx);
+
+                        // 应用排斥力
+                        ball.velocity += Math.cos(angle) * force;
+                        ball.velocity += Math.sin(angle) * force;
+                        otherBall.velocity -= Math.cos(angle) * force;
+                        otherBall.velocity -= Math.sin(angle) * force;
+
+                        // 分离小球，避免重叠
+                        const overlap = minDistance - distance;
+                        const separationX = (dx / distance) * overlap * 0.5;
+                        const separationY = (dy / distance) * overlap * 0.5;
+                        ball.x += separationX;
+                        ball.y += separationY;
+                        otherBall.x -= separationX;
+                        otherBall.y -= separationY;
+                    }
+                }
+
+                // 地面碰撞（底部）
+                if (ball.y > contentArea.offsetHeight - ball.size) {
+                    ball.y = contentArea.offsetHeight - ball.size;
+                    // 反弹效果，逐渐减小反弹力度
+                    ball.velocity = -ball.velocity * 0.6; // 反弹系数0.6，使反弹力度越来越小
+                    // 无论分贝大小，都根据分贝添加跳跃力
+                    const randomFactor = 0.5 + Math.random() * 0.5; // 0.5 到 1.0 之间的随机值
+                    ball.velocity -= baseJumpHeight * randomFactor; // 添加跳跃力
+                }
+
+                // 限制小球最小高度，防止跳出屏幕顶部
+                if (ball.y < 0) {
+                    ball.y = 0;
+                    ball.velocity = 0;
+                }
+
+                // 限制小球左右边界
+                if (ball.x < 0) {
+                    ball.x = 0;
+                } else if (ball.x > contentArea.offsetWidth - ball.size) {
+                    ball.x = contentArea.offsetWidth - ball.size;
+                }
+
+                // 更新DOM位置
+                ball.element.style.top = `${ball.y}px`;
+                ball.element.style.left = `${ball.x}px`;
+            });
+
+            animationId = requestAnimationFrame(animate);
+        }
+
+        // 全屏切换
+        function toggleFullscreen() {
+            if (!document.fullscreenElement) {
+                document.documentElement.requestFullscreen().catch(err => {
+                    console.error('无法进入全屏:', err);
+                });
+                fullscreenBtn.textContent = '退出全屏';
+            } else {
+                if (document.exitFullscreen) {
+                    document.exitFullscreen();
+                    fullscreenBtn.textContent = '全屏';
+                }
+            }
+        }
+
+        // 初始化应用
+        init();
+    </script>
+</body>
+</html>
